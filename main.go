@@ -55,7 +55,7 @@ func seedDefaultAdmin() {
 			Nama:     "Administrator",
 			Username: username,
 			Password: password,
-			Role:     "admin",
+			Role:     "Administrator",
 		}
 
 		if err := config.DB.Create(&admin).Error; err != nil {

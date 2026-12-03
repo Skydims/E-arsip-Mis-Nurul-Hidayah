@@ -13,12 +13,20 @@ if (!token) {
   window.location.href = "/";
 }
 
-const role = localStorage.getItem("role");
+const rawRole = localStorage.getItem("role") || (() => {
+  try {
+    const u = JSON.parse(localStorage.getItem("user") || "null");
+    return u?.role || u?.Role || "";
+  } catch (_) {
+    return "";
+  }
+})();
 
-if(role!=="Administrator"){
+const normalizedRole = String(rawRole).trim().toLowerCase();
+const isAdmin = normalizedRole === "admin" || normalizedRole === "administrator";
 
-window.location.href="/dashboard";
-
+if (!isAdmin) {
+  window.location.href = "/dashboard";
 }
 // ===========================================
 // GLOBAL
@@ -132,7 +140,8 @@ function loadStatistic() {
   let user = 0;
 
   users.forEach((item) => {
-    if (item.Role === "Administrator" || item.role === "Administrator") {
+    const r = String(item.Role || item.role || "").trim().toLowerCase();
+    if (r === "admin" || r === "administrator") {
       admin++;
     } else {
       user++;
@@ -149,7 +158,8 @@ function loadStatistic() {
 // ===========================================
 
 function roleBadge(role) {
-  if (role === "Administrator") {
+  const r = String(role || "").trim().toLowerCase();
+  if (r === "admin" || r === "administrator") {
     return `
 
         <span class="role-badge role-admin">
@@ -373,7 +383,9 @@ function editUser(id) {
 
   document.getElementById("password").value = "";
 
-  document.getElementById("role").value = item.Role || item.role;
+  const r = String(item.Role || item.role || "").trim().toLowerCase();
+  document.getElementById("role").value =
+    r === "admin" || r === "administrator" ? "Administrator" : "User";
 
   modal.show();
 }
@@ -589,6 +601,8 @@ document.getElementById("logoutBtn").addEventListener(
     localStorage.removeItem("token");
 
     localStorage.removeItem("user");
+
+    localStorage.removeItem("role");
 
     window.location.href = "/";
   },

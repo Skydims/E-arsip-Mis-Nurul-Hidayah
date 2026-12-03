@@ -8,10 +8,18 @@ if (!token) {
     window.location.href = "/";
 }
 
-const role = localStorage.getItem("role");
+const rawRole = localStorage.getItem("role") || (() => {
+    try {
+        const u = JSON.parse(localStorage.getItem("user") || "null");
+        return u?.role || u?.Role || "";
+    } catch (_) {
+        return "";
+    }
+})();
+const role = String(rawRole).trim().toLowerCase();
 
 // Jika bukan Administrator
-if (role !== "Administrator") {
+if (role !== "admin" && role !== "administrator") {
 
     // Sembunyikan menu User
     const userMenu = document.querySelector('a[href="/users"]');
