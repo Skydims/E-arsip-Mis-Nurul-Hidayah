@@ -21,15 +21,26 @@ const user = JSON.parse(
   localStorage.getItem("user") || "null"
 );
 
-const role = String(
+const rawRole =
   user?.role ||
   user?.Role ||
-  ""
-).toLowerCase();
+  localStorage.getItem("role") ||
+  "";
+
+const role = String(rawRole).trim().toLowerCase();
 
 const isAdmin =
   role === "admin" ||
   role === "administrator";
+
+const userMenuLink = document.querySelector('a[href="/users"]');
+if (userMenuLink && userMenuLink.parentElement) {
+  if (isAdmin) {
+    userMenuLink.parentElement.style.display = "";
+  } else {
+    userMenuLink.parentElement.remove();
+  }
+}
 
 // ======================================================
 // GLOBAL
@@ -937,6 +948,10 @@ if (logoutBtn) {
 
       localStorage.removeItem(
         "user"
+      );
+
+      localStorage.removeItem(
+        "role"
       );
 
       window.location.href =

@@ -18,13 +18,17 @@ const rawRole = localStorage.getItem("role") || (() => {
 })();
 const role = String(rawRole).trim().toLowerCase();
 
-// Jika bukan Administrator
-if (role !== "admin" && role !== "administrator") {
+const isAdmin = role === "admin" || role === "administrator";
+const userMenu = document.querySelector('a[href="/users"]');
 
-    // Sembunyikan menu User
-    const userMenu = document.querySelector('a[href="/users"]');
-    if (userMenu) {
-        userMenu.parentElement.style.display = "none";
+if (isAdmin) {
+    if (userMenu && userMenu.parentElement) {
+        userMenu.parentElement.style.display = "";
+    }
+} else {
+    // Sembunyikan menu User untuk non-admin
+    if (userMenu && userMenu.parentElement) {
+        userMenu.parentElement.remove();
     }
 
     // Sembunyikan menu Log
@@ -32,7 +36,6 @@ if (role !== "admin" && role !== "administrator") {
     if (logMenu) {
         logMenu.parentElement.style.display = "none";
     }
-
 }
 
 // ======================================

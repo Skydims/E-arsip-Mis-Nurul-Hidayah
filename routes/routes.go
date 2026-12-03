@@ -122,24 +122,25 @@ func SetupRoutes(r *gin.Engine) {
 
 	// ==================================================
 	// USER MANAGEMENT
+	// ADMINISTRATOR ONLY
 	// ==================================================
 
-	api.GET(
+	admin.GET(
 		"/users",
 		controllers.GetUsers,
 	)
 
-	api.POST(
+	admin.POST(
 		"/users",
 		controllers.CreateUser,
 	)
 
-	api.PUT(
+	admin.PUT(
 		"/users/:id",
 		controllers.UpdateUser,
 	)
 
-	api.DELETE(
+	admin.DELETE(
 		"/users/:id",
 		controllers.DeleteUser,
 	)
