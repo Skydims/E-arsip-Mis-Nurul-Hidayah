@@ -1,0 +1,987 @@
+// ======================================================
+// E-ARSIP RSA + AES
+// DOKUMEN.JS
+// ======================================================
+
+// ======================================================
+// AUTH
+// ======================================================
+
+const token = localStorage.getItem("token");
+
+if (!token) {
+  window.location.href = "/";
+}
+
+// ======================================================
+// USER
+// ======================================================
+
+const user = JSON.parse(
+  localStorage.getItem("user") || "null"
+);
+
+const role = String(
+  user?.role ||
+  user?.Role ||
+  ""
+).toLowerCase();
+
+const isAdmin =
+  role === "admin" ||
+  role === "administrator";
+
+// ======================================================
+// GLOBAL
+// ======================================================
+
+let documents = [];
+
+// ======================================================
+// HELPER
+// ======================================================
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;",
+  }[c]));
+}
+
+// Tanggal kosong dari backend (Go: 0001-01-01) ditampilkan "-"
+function formatDate(value) {
+  if (!value) return "-";
+
+  const dt = new Date(value);
+
+  if (isNaN(dt.getTime()) || dt.getFullYear() <= 1) return "-";
+
+  return dt.toLocaleDateString("id-ID");
+}
+
+// ======================================================
+// ELEMENT
+// ======================================================
+
+const table =
+  document.getElementById("documentTable");
+
+const totalDokumen =
+  document.getElementById("totalDokumen");
+
+const totalEncrypt =
+  document.getElementById("totalEncrypt");
+
+const totalDecrypt =
+  document.getElementById("totalDecrypt");
+
+const username =
+  document.getElementById("username");
+
+const toast =
+  document.getElementById("toast");
+
+const toastText =
+  document.getElementById("toastText");
+
+const uploadForm =
+  document.getElementById("uploadForm");
+
+const fileInput =
+  document.getElementById("file");
+
+const search =
+  document.getElementById("search");
+
+const uploadBox =
+  document.querySelector(".upload-box");
+
+// ======================================================
+// USER NAME
+// ======================================================
+
+if (user && username) {
+
+  username.innerHTML =
+    user.nama ||
+    user.Nama ||
+    user.username ||
+    user.Username ||
+    "User";
+}
+
+// ======================================================
+// TOAST
+// ======================================================
+
+function showToast(
+  message,
+  type = "success"
+) {
+
+  if (!toast || !toastText) {
+    alert(message);
+    return;
+  }
+
+  toast.className =
+    "toast-custom";
+
+  if (type === "error") {
+    toast.classList.add("error");
+  }
+
+  if (type === "warning") {
+    toast.classList.add("warning");
+  }
+
+  toastText.innerHTML =
+    message;
+
+  toast.classList.add("show");
+
+  setTimeout(() => {
+
+    toast.classList.remove("show");
+
+  }, 3000);
+}
+
+// ======================================================
+// LOAD DOCUMENT
+// ======================================================
+
+async function loadDocuments() {
+
+  try {
+
+    const response =
+      await fetch(
+        "/api/documents",
+        {
+          headers: {
+            Authorization:
+              "Bearer " + token,
+          },
+        }
+      );
+
+    if (response.status === 401) {
+
+      localStorage.removeItem("token");
+      localStorage.removeItem("user");
+
+      window.location.href = "/";
+
+      return;
+    }
+
+    const data =
+      await response.json();
+
+    if (!response.ok) {
+
+      showToast(
+        data.message ||
+        "Gagal mengambil data dokumen",
+        "error"
+      );
+
+      return;
+    }
+
+    documents =
+      Array.isArray(data)
+        ? data
+        : [];
+
+    renderDocuments();
+    loadStatistic();
+
+  } catch (err) {
+
+    console.error(err);
+
+    showToast(
+      "Gagal mengambil data dokumen",
+      "error"
+    );
+  }
+}
+
+// ======================================================
+// STATISTIC
+// ======================================================
+
+function loadStatistic() {
+
+  let encrypt = 0;
+  let decrypt = 0;
+
+  documents.forEach(
+    (doc) => {
+
+      const status =
+        String(
+          doc.status || ""
+        ).toLowerCase();
+
+      if (
+        status ===
+        "terenkripsi"
+      ) {
+        encrypt++;
+      }
+
+      if (
+        status ===
+        "terdekripsi"
+      ) {
+        decrypt++;
+      }
+    }
+  );
+
+  if (totalDokumen) {
+    totalDokumen.innerHTML =
+      documents.length;
+  }
+
+  if (totalEncrypt) {
+    totalEncrypt.innerHTML =
+      encrypt;
+  }
+
+  if (totalDecrypt) {
+    totalDecrypt.innerHTML =
+      decrypt;
+  }
+}
+
+// ======================================================
+// BADGE
+// ======================================================
+
+function badge(status) {
+
+  switch (
+    String(status || "").toLowerCase()
+  ) {
+
+    case "terenkripsi":
+
+      return `
+        <span class="badge-status badge-encrypt">
+          <i class="fa-solid fa-lock"></i>
+          Terenkripsi
+        </span>
+      `;
+
+    case "terdekripsi":
+
+      return `
+        <span class="badge-status badge-decrypt">
+          <i class="fa-solid fa-lock-open"></i>
+          Terdekripsi
+        </span>
+      `;
+
+    default:
+
+      return `
+        <span class="badge-status badge-original">
+          <i class="fa-solid fa-file"></i>
+          Original
+        </span>
+      `;
+  }
+}
+
+// ======================================================
+// RENDER DOCUMENT
+// ======================================================
+
+function renderDocuments() {
+
+  if (!table) return;
+
+  table.innerHTML = "";
+
+  if (documents.length === 0) {
+
+    table.innerHTML = `
+      <tr>
+        <td colspan="5">
+
+          <div class="empty-data">
+
+            <i class="fa-solid fa-folder-open"></i>
+
+            <h4>
+              Belum Ada Dokumen
+            </h4>
+
+            <p>
+              Upload dokumen pertama Anda
+            </p>
+
+          </div>
+
+        </td>
+      </tr>
+    `;
+
+    return;
+  }
+
+  documents.forEach(
+    (doc, index) => {
+
+      // Field baru dari tabel dokumen tunggal
+      const id =
+        doc.id_dokumen ||
+        doc.IDDokumen;
+
+      const nama =
+        doc.nama_dokumen ||
+        doc.NamaDokumen ||
+        "Tanpa Nama";
+
+      const status =
+        doc.status ||
+        "terenkripsi";
+
+      const createdAt =
+        doc.created_at ||
+        doc.CreatedAt;
+
+      // Status terenkripsi = sudah dienkripsi (selalu true setelah upload)
+      const isEncrypted =
+        String(status).toLowerCase() === "terenkripsi";
+
+      // ==================================================
+      // DELETE HANYA ADMIN
+      // ==================================================
+
+      let deleteButton = "";
+
+      if (isAdmin) {
+
+        deleteButton = `
+          <button
+            class="btn-action btn-delete"
+            onclick="deleteFile(${id})"
+          >
+            <i class="fa-solid fa-trash"></i>
+            Delete
+          </button>
+        `;
+      }
+
+      // ==================================================
+      // RENDER
+      // ==================================================
+
+      table.innerHTML += `
+
+        <tr class="fade-up">
+
+          <td>
+            ${index + 1}
+          </td>
+
+          <td>
+
+            <div class="file-name">
+
+              <i class="fa-solid fa-file-lines"></i>
+
+              ${escapeHTML(nama)}
+
+            </div>
+
+          </td>
+
+          <td>
+
+            ${badge(status)}
+
+          </td>
+
+          <td>
+
+            ${formatDate(createdAt)}
+
+          </td>
+
+          <td>
+
+            <div class="action-group">
+
+              <button
+                class="btn-action btn-decrypt"
+                onclick="decryptFile(${id})"
+                ${
+                  !isEncrypted
+                    ? "disabled"
+                    : ""
+                }
+              >
+                <i class="fa-solid fa-lock-open"></i>
+                Decrypt
+              </button>
+
+              <button
+                class="btn-action btn-download"
+                onclick="downloadFile(${id})"
+              >
+                <i class="fa-solid fa-download"></i>
+                Download
+              </button>
+
+              ${deleteButton}
+
+            </div>
+
+          </td>
+
+        </tr>
+
+      `;
+    }
+  );
+}
+
+// ======================================================
+// UPLOAD
+// (Enkripsi otomatis dilakukan di server setelah upload)
+// ======================================================
+
+if (uploadForm) {
+
+  uploadForm.addEventListener(
+    "submit",
+    async function (e) {
+
+      e.preventDefault();
+
+      const file =
+        fileInput?.files?.[0];
+
+      if (!file) {
+
+        showToast(
+          "Pilih dokumen terlebih dahulu",
+          "warning"
+        );
+
+        return;
+      }
+
+      const formData =
+        new FormData();
+
+      formData.append(
+        "file",
+        file
+      );
+
+      const btn =
+        document.querySelector(
+          ".btn-upload"
+        );
+
+      if (btn) {
+
+        btn.disabled = true;
+
+        btn.classList.add(
+          "btn-loading"
+        );
+
+        btn.innerHTML = `
+          <i class="fa-solid fa-spinner fa-spin"></i>
+          Mengupload & Mengenkripsi...
+        `;
+      }
+
+      try {
+
+        const response =
+          await fetch(
+            "/api/documents/upload",
+            {
+              method: "POST",
+
+              headers: {
+                Authorization:
+                  "Bearer " + token,
+              },
+
+              body: formData,
+            }
+          );
+
+        const data =
+          await response.json();
+
+        if (response.ok) {
+
+          showToast(
+            data.message ||
+            "Upload & enkripsi berhasil"
+          );
+
+          fileInput.value = "";
+
+          loadDocuments();
+
+        } else {
+
+          showToast(
+            data.message ||
+            "Upload gagal",
+            "error"
+          );
+        }
+
+      } catch (err) {
+
+        console.error(err);
+
+        showToast(
+          "Upload gagal",
+          "error"
+        );
+
+      } finally {
+
+        if (btn) {
+
+          btn.disabled = false;
+
+          btn.classList.remove(
+            "btn-loading"
+          );
+
+          btn.innerHTML = `
+            <i class="fa-solid fa-upload"></i>
+            Upload Dokumen
+          `;
+        }
+      }
+    }
+  );
+}
+
+// ======================================================
+// DECRYPT
+// ======================================================
+
+async function decryptFile(id) {
+
+  if (
+    !confirm(
+      "Decrypt dokumen ini?"
+    )
+  ) {
+    return;
+  }
+
+  try {
+
+    const response =
+      await fetch(
+        "/api/documents/decrypt/" +
+          id,
+        {
+          method: "POST",
+
+          headers: {
+            Authorization:
+              "Bearer " + token,
+          },
+        }
+      );
+
+    const data =
+      await response.json();
+
+    if (response.ok) {
+
+      showToast(
+        data.message
+      );
+
+      loadDocuments();
+
+    } else {
+
+      showToast(
+        data.message ||
+        "Decrypt gagal",
+        "error"
+      );
+    }
+
+  } catch (err) {
+
+    console.error(err);
+
+    showToast(
+      "Decrypt gagal",
+      "error"
+    );
+  }
+}
+
+// ======================================================
+// DOWNLOAD
+// ======================================================
+
+async function downloadFile(id) {
+
+  try {
+
+    const response =
+      await fetch(
+        "/api/documents/download/" +
+          id,
+        {
+          headers: {
+            Authorization:
+              "Bearer " + token,
+          },
+        }
+      );
+
+    if (!response.ok) {
+
+      let message =
+        "Download gagal";
+
+      try {
+
+        const data =
+          await response.json();
+
+        message =
+          data.message ||
+          message;
+
+      } catch (_) {}
+
+      showToast(
+        message,
+        "error"
+      );
+
+      return;
+    }
+
+    const blob =
+      await response.blob();
+
+    const url =
+      window.URL.createObjectURL(
+        blob
+      );
+
+    const a =
+      document.createElement(
+        "a"
+      );
+
+    a.href = url;
+
+    a.download =
+      "";
+
+    document.body.appendChild(
+      a
+    );
+
+    a.click();
+
+    a.remove();
+
+    window.URL.revokeObjectURL(
+      url
+    );
+
+    showToast(
+      "Download berhasil"
+    );
+
+  } catch (err) {
+
+    console.error(err);
+
+    showToast(
+      "Download gagal",
+      "error"
+    );
+  }
+}
+
+// ======================================================
+// DELETE
+// ADMIN ONLY
+// ======================================================
+
+async function deleteFile(id) {
+
+  // Perlindungan frontend
+  if (!isAdmin) {
+
+    showToast(
+      "Anda tidak memiliki akses untuk menghapus dokumen",
+      "error"
+    );
+
+    return;
+  }
+
+  if (
+    !confirm(
+      "Hapus dokumen ini?"
+    )
+  ) {
+    return;
+  }
+
+  try {
+
+    const response =
+      await fetch(
+        "/api/documents/" +
+          id,
+        {
+          method: "DELETE",
+
+          headers: {
+            Authorization:
+              "Bearer " + token,
+          },
+        }
+      );
+
+    const data =
+      await response.json();
+
+    if (response.ok) {
+
+      showToast(
+        data.message
+      );
+
+      loadDocuments();
+
+    } else {
+
+      showToast(
+        data.message ||
+        "Gagal menghapus dokumen",
+        "error"
+      );
+    }
+
+  } catch (err) {
+
+    console.error(err);
+
+    showToast(
+      "Gagal menghapus dokumen",
+      "error"
+    );
+  }
+}
+
+// ======================================================
+// SEARCH
+// ======================================================
+
+if (search) {
+
+  search.addEventListener(
+    "keyup",
+    function () {
+
+      const keyword =
+        this.value
+          .toLowerCase();
+
+      const rows =
+        table.querySelectorAll(
+          "tr"
+        );
+
+      rows.forEach(
+        (row) => {
+
+          const text =
+            row.innerText
+              .toLowerCase();
+
+          row.style.display =
+            text.includes(
+              keyword
+            )
+              ? ""
+              : "none";
+        }
+      );
+    }
+  );
+}
+
+// ======================================================
+// DRAG & DROP
+// ======================================================
+
+if (uploadBox) {
+
+  uploadBox.addEventListener(
+    "dragover",
+    function (e) {
+
+      e.preventDefault();
+
+      uploadBox.classList.add(
+        "dragover"
+      );
+    }
+  );
+
+  uploadBox.addEventListener(
+    "dragleave",
+    function () {
+
+      uploadBox.classList.remove(
+        "dragover"
+      );
+    }
+  );
+
+  uploadBox.addEventListener(
+    "drop",
+    function (e) {
+
+      e.preventDefault();
+
+      uploadBox.classList.remove(
+        "dragover"
+      );
+
+      if (fileInput) {
+
+        fileInput.files =
+          e.dataTransfer.files;
+      }
+    }
+  );
+}
+
+// ======================================================
+// FILE SELECT
+// ======================================================
+
+if (fileInput) {
+
+  fileInput.addEventListener(
+    "change",
+    () => {
+
+      if (
+        fileInput.files.length > 0
+      ) {
+
+        showToast(
+          fileInput.files[0].name +
+          " dipilih"
+        );
+      }
+    }
+  );
+}
+
+// ======================================================
+// LOGOUT
+// ======================================================
+
+const logoutBtn =
+  document.getElementById(
+    "logoutBtn"
+  );
+
+if (logoutBtn) {
+
+  logoutBtn.addEventListener(
+    "click",
+    () => {
+
+      if (
+        !confirm(
+          "Logout sekarang?"
+        )
+      ) {
+        return;
+      }
+
+      localStorage.removeItem(
+        "token"
+      );
+
+      localStorage.removeItem(
+        "user"
+      );
+
+      window.location.href =
+        "/";
+    }
+  );
+}
+
+// ======================================================
+// AUTO REFRESH
+// ======================================================
+
+setInterval(
+  () => {
+    loadDocuments();
+  },
+  30000
+);
+
+// ======================================================
+// ESCAPE SEARCH
+// ======================================================
+
+document.addEventListener(
+  "keydown",
+  function (e) {
+
+    if (
+      e.key === "Escape" &&
+      search
+    ) {
+
+      search.value = "";
+
+      renderDocuments();
+    }
+  }
+);
+
+// ======================================================
+// START
+// ======================================================
+
+loadDocuments();
+
+console.log(
+  "E-Arsip RSA + AES Document Ready — Auto Encrypt on Upload"
+);

@@ -1,0 +1,15 @@
+# Binary
+e-arsip-rsa.exe
+server
+
+# File upload & kunci lokal (jangan di-push ke GitHub)
+uploads/
+keys/*.pem
+
+# Folder bantuan / gambar dokumentasi
+source_code_images/
+scratch/
+
+# Environment lokal
+.env
+*.log
