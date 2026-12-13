@@ -24,6 +24,7 @@ func TestDecryptAndUsersRoutes_ForbiddenForUserRole(t *testing.T) {
 		method string
 		path   string
 	}{
+		{"POST", "/api/documents/encrypt/1"},
 		{"POST", "/api/documents/decrypt/1"},
 		{"GET", "/api/users"},
 		{"DELETE", "/api/documents/1"},

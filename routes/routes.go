@@ -93,12 +93,17 @@ func SetupRoutes(r *gin.Engine) {
 	)
 
 	// ==================================================
-	// DECRYPT & DELETE DOCUMENT
+	// ENCRYPT (RE-ENCRYPT), DECRYPT & DELETE DOCUMENT
 	// ADMINISTRATOR ONLY
 	// ==================================================
 
 	admin := api.Group("/")
 	admin.Use(middleware.AdminOnly())
+
+	admin.POST(
+		"/documents/encrypt/:id",
+		controllers.EncryptDocument,
+	)
 
 	admin.POST(
 		"/documents/decrypt/:id",

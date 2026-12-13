@@ -123,6 +123,47 @@ func GetDocumentByID(c *gin.Context) {
 	c.JSON(http.StatusOK, dokumen)
 }
 
+// encryptAndSaveFile mengenkripsi byte file dengan AES-256, mengamankan
+// kunci AES dengan RSA Public Key, lalu menyimpannya sebagai file .enc.
+func encryptAndSaveFile(fileData []byte, filename string) (string, string, string, string, error) {
+	encryptedDir := utils.StoragePath("uploads", "encrypted")
+	os.MkdirAll(encryptedDir, 0755)
+
+	aesKey := make([]byte, 32)
+	if _, err := rand.Read(aesKey); err != nil {
+		return "", "", "", "Gagal membuat AES Key", err
+	}
+
+	encryptedFile, err := utils.EncryptAES(fileData, aesKey)
+	if err != nil {
+		return "", "", "", "Gagal melakukan enkripsi AES", err
+	}
+
+	publicKey, err := utils.LoadPublicKey()
+	if err != nil {
+		return "", "", "", "Public key RSA tidak ditemukan", err
+	}
+
+	encryptedAESKey, err := utils.EncryptRSA(aesKey, publicKey)
+	if err != nil {
+		return "", "", "", "Gagal mengenkripsi AES Key dengan RSA", err
+	}
+
+	encryptedAESKeyBase64 := base64.StdEncoding.EncodeToString(encryptedAESKey)
+
+	publicKeyData, err := os.ReadFile(utils.StoragePath("keys", "public.pem"))
+	if err != nil {
+		return "", "", "", "Public key tidak ditemukan", err
+	}
+
+	encryptedPath := filepath.Join(encryptedDir, filename+".enc")
+	if err := os.WriteFile(encryptedPath, encryptedFile, 0644); err != nil {
+		return "", "", "", "Gagal menyimpan file terenkripsi", err
+	}
+
+	return encryptedPath, encryptedAESKeyBase64, string(publicKeyData), "", nil
+}
+
 // ======================================================
 // UPLOAD DOCUMENT
 // Setelah upload, dokumen langsung dienkripsi otomatis
@@ -144,9 +185,7 @@ func UploadDocument(c *gin.Context) {
 
 	// Pastikan folder tersedia
 	originalDir := utils.StoragePath("uploads", "original")
-	encryptedDir := utils.StoragePath("uploads", "encrypted")
 	os.MkdirAll(originalDir, 0755)
-	os.MkdirAll(encryptedDir, 0755)
 
 	filename := filepath.Base(file.Filename)
 
@@ -169,16 +208,11 @@ func UploadDocument(c *gin.Context) {
 
 	userID := c.GetUint("userID")
 
-	// ==================================================
-	// ENKRIPSI OTOMATIS SETELAH UPLOAD
-	// ==================================================
-
-	// Baca file asli
+	// Baca file asli lalu hapus dari folder original
 	fileData, err := os.ReadFile(savePath)
+	os.Remove(savePath)
 
 	if err != nil {
-
-		os.Remove(savePath)
 
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"message": "Gagal membaca file untuk enkripsi",
@@ -188,107 +222,14 @@ func UploadDocument(c *gin.Context) {
 		return
 	}
 
-	// Generate AES 256-bit key
-	aesKey := make([]byte, 32)
-
-	_, err = rand.Read(aesKey)
-
+	encryptedPath, encryptedAESKeyBase64, publicKeyUsed, errMsg, err := encryptAndSaveFile(fileData, filename)
 	if err != nil {
-
-		os.Remove(savePath)
-
 		c.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Gagal membuat AES Key",
-		})
-
-		return
-	}
-
-	// Enkripsi file dengan AES
-	encryptedFile, err := utils.EncryptAES(fileData, aesKey)
-
-	if err != nil {
-
-		os.Remove(savePath)
-
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Gagal melakukan enkripsi AES",
+			"message": errMsg,
 			"error":   err.Error(),
 		})
-
 		return
 	}
-
-	// Load RSA Public Key
-	publicKey, err := utils.LoadPublicKey()
-
-	if err != nil {
-
-		os.Remove(savePath)
-
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Public key RSA tidak ditemukan",
-			"error":   err.Error(),
-		})
-
-		return
-	}
-
-	// Enkripsi AES key dengan RSA
-	encryptedAESKey, err := utils.EncryptRSA(aesKey, publicKey)
-
-	if err != nil {
-
-		os.Remove(savePath)
-
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Gagal mengenkripsi AES Key dengan RSA",
-			"error":   err.Error(),
-		})
-
-		return
-	}
-
-	// Encode AES key ke Base64
-	encryptedAESKeyBase64 :=
-		base64.StdEncoding.EncodeToString(encryptedAESKey)
-
-	// Baca public key untuk disimpan di database
-	publicKeyData, err := os.ReadFile(utils.StoragePath("keys", "public.pem"))
-
-	if err != nil {
-
-		os.Remove(savePath)
-
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Public key tidak ditemukan",
-		})
-
-		return
-	}
-
-	// Simpan file terenkripsi
-	encryptedPath := filepath.Join(
-		encryptedDir,
-		filename+".enc",
-	)
-
-	err = os.WriteFile(encryptedPath, encryptedFile, 0644)
-
-	if err != nil {
-
-		os.Remove(savePath)
-
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"message": "Gagal menyimpan file terenkripsi",
-			"error":   err.Error(),
-		})
-
-		return
-	}
-
-	// Hapus file asli setelah berhasil dienkripsi
-	os.Remove(savePath)
 
 	kategori := strings.TrimSpace(c.PostForm("kategori"))
 	if kategori == "" {
@@ -304,7 +245,7 @@ func UploadDocument(c *gin.Context) {
 		TipeFile:        filepath.Ext(filename),
 		EncryptedFile:   encryptedPath,
 		EncryptedAESKey: encryptedAESKeyBase64,
-		PublicKeyUsed:   string(publicKeyData),
+		PublicKeyUsed:   publicKeyUsed,
 		Status:          "terenkripsi",
 	}
 
@@ -324,6 +265,108 @@ func UploadDocument(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"message": "Upload berhasil, dokumen otomatis terenkripsi",
+		"data":    dokumen,
+	})
+}
+
+// ======================================================
+// RE-ENCRYPT DOCUMENT (SETELAH DIDEKRIPSI)
+// ADMINISTRATOR ONLY
+// ======================================================
+
+func EncryptDocument(c *gin.Context) {
+
+	id, err := strconv.ParseUint(
+		c.Param("id"),
+		10,
+		64,
+	)
+
+	if err != nil {
+
+		c.JSON(http.StatusBadRequest, gin.H{
+			"message": "ID dokumen tidak valid",
+		})
+
+		return
+	}
+
+	var dokumen models.Dokumen
+
+	err = config.DB.
+		First(&dokumen, uint(id)).
+		Error
+
+	if err != nil {
+
+		c.JSON(http.StatusNotFound, gin.H{
+			"message": "Dokumen tidak ditemukan",
+		})
+
+		return
+	}
+
+	if strings.ToLower(dokumen.Status) == "terenkripsi" {
+
+		c.JSON(http.StatusBadRequest, gin.H{
+			"message": "Dokumen sudah dalam status terenkripsi",
+		})
+
+		return
+	}
+
+	decryptedPath := filepath.Join(
+		utils.StoragePath("uploads", "original"),
+		"decrypted_"+filepath.Base(dokumen.NamaDokumen),
+	)
+
+	fileData, readErr := os.ReadFile(decryptedPath)
+	if readErr == nil {
+		encryptedPath, encryptedAESKeyBase64, publicKeyUsed, errMsg, encErr := encryptAndSaveFile(
+			fileData,
+			filepath.Base(dokumen.NamaDokumen),
+		)
+		if encErr != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{
+				"message": errMsg,
+				"error":   encErr.Error(),
+			})
+			return
+		}
+
+		// Hapus file hasil dekripsi setelah berhasil dienkripsi ulang
+		os.Remove(decryptedPath)
+
+		dokumen.EncryptedFile = encryptedPath
+		dokumen.EncryptedAESKey = encryptedAESKeyBase64
+		dokumen.PublicKeyUsed = publicKeyUsed
+	} else {
+		// Jika file decrypted_ tidak ada (misal container restart), pastikan file .enc masih ada
+		if dokumen.EncryptedFile == "" {
+			c.JSON(http.StatusNotFound, gin.H{
+				"message": "File dokumen tidak ditemukan di server",
+			})
+			return
+		}
+		if _, statErr := os.Stat(dokumen.EncryptedFile); statErr != nil {
+			c.JSON(http.StatusNotFound, gin.H{
+				"message": "File dokumen tidak ditemukan di server",
+			})
+			return
+		}
+	}
+
+	dokumen.Status = "terenkripsi"
+	if err := config.DB.Save(&dokumen).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"message": "Gagal memperbarui status dokumen",
+			"error":   err.Error(),
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Dokumen berhasil dienkripsi kembali",
 		"data":    dokumen,
 	})
 }

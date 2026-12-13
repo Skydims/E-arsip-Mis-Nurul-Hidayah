@@ -506,6 +506,16 @@ function renderDocuments() {
 
         actionsHtml = `
           <button
+            class="btn-action btn-encrypt"
+            onclick="encryptFile(${id})"
+            ${!isDecrypted ? "disabled" : ""}
+            title="Enkripsi ulang dokumen setelah didekripsi"
+          >
+            <i class="fa-solid fa-lock"></i>
+            Encrypt
+          </button>
+
+          <button
             class="btn-action btn-decrypt"
             onclick="decryptFile(${id})"
             ${!isEncrypted ? "disabled" : ""}
@@ -725,6 +735,76 @@ if (uploadForm) {
       }
     }
   );
+}
+
+// ======================================================
+// RE-ENCRYPT (SETELAH DIDEKRIPSI)
+// ======================================================
+
+async function encryptFile(id) {
+
+  if (!isAdmin) {
+    showToast(
+      "Hanya Administrator yang dapat mengenkripsi ulang dokumen",
+      "error"
+    );
+    return;
+  }
+
+  if (
+    !confirm(
+      "Enkripsi kembali dokumen ini? File hasil dekripsi di server akan dihapus."
+    )
+  ) {
+    return;
+  }
+
+  try {
+
+    const response =
+      await fetch(
+        "/api/documents/encrypt/" +
+          id,
+        {
+          method: "POST",
+
+          headers: {
+            Authorization:
+              "Bearer " + token,
+          },
+        }
+      );
+
+    const data =
+      await response.json();
+
+    if (response.ok) {
+
+      showToast(
+        data.message ||
+        "Dokumen berhasil dienkripsi kembali"
+      );
+
+      loadDocuments();
+
+    } else {
+
+      showToast(
+        data.message ||
+        "Encrypt gagal",
+        "error"
+      );
+    }
+
+  } catch (err) {
+
+    console.error(err);
+
+    showToast(
+      "Encrypt gagal",
+      "error"
+    );
+  }
 }
 
 // ======================================================
