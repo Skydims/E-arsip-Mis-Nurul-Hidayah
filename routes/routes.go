@@ -69,8 +69,7 @@ func SetupRoutes(r *gin.Engine) {
 	// Semua user boleh:
 	// - melihat
 	// - upload (otomatis terenkripsi)
-	// - decrypt
-	// - download
+	// - download (user: hanya yang sudah terdekripsi; admin: bisa langsung file .enc)
 	// ==================================================
 
 	api.GET(
@@ -88,23 +87,23 @@ func SetupRoutes(r *gin.Engine) {
 		controllers.UploadDocument,
 	)
 
-	api.POST(
-		"/documents/decrypt/:id",
-		controllers.DecryptDocument,
-	)
-
 	api.GET(
 		"/documents/download/:id",
 		controllers.DownloadDocument,
 	)
 
 	// ==================================================
-	// DELETE DOCUMENT
+	// DECRYPT & DELETE DOCUMENT
 	// ADMINISTRATOR ONLY
 	// ==================================================
 
 	admin := api.Group("/")
 	admin.Use(middleware.AdminOnly())
+
+	admin.POST(
+		"/documents/decrypt/:id",
+		controllers.DecryptDocument,
+	)
 
 	admin.DELETE(
 		"/documents/:id",

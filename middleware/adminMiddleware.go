@@ -2,7 +2,8 @@ package middleware
 
 import (
 	"net/http"
-	"strings"
+
+	"e-arsip-rsa/utils"
 
 	"github.com/gin-gonic/gin"
 )
@@ -13,12 +14,7 @@ func AdminOnly() gin.HandlerFunc {
 
 		role := c.GetString("role")
 
-		// Normalisasi role agar
-		// "admin", "Admin", dan "Administrator"
-		// tetap dikenali sebagai administrator.
-		role = strings.ToLower(strings.TrimSpace(role))
-
-		if role != "admin" && role != "administrator" {
+		if !utils.IsAdminRole(role) {
 
 			c.JSON(http.StatusForbidden, gin.H{
 				"message": "Akses hanya untuk Administrator",

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 
 	"e-arsip-rsa/config"
 	"e-arsip-rsa/models"
@@ -23,6 +24,7 @@ type DocumentResponse struct {
 	IDDokumen       uint   `json:"id_dokumen"`
 	IDUser          uint   `json:"id_user"`
 	NamaDokumen     string `json:"nama_dokumen"`
+	Kategori        string `json:"kategori"`
 	UkuranFile      int64  `json:"ukuran_file"`
 	TipeFile        string `json:"tipe_file"`
 	EncryptedFile   string `json:"encrypted_file"`
@@ -40,9 +42,12 @@ func GetDocuments(c *gin.Context) {
 
 	var dokumenList []models.Dokumen
 
-	err := config.DB.
-		Order("created_at DESC").
-		Find(&dokumenList).Error
+	query := config.DB.Order("created_at DESC")
+	if kategoriFilter := strings.TrimSpace(c.Query("kategori")); kategoriFilter != "" && strings.ToLower(kategoriFilter) != "semua" {
+		query = query.Where("kategori = ?", kategoriFilter)
+	}
+
+	err := query.Find(&dokumenList).Error
 
 	if err != nil {
 
@@ -56,11 +61,16 @@ func GetDocuments(c *gin.Context) {
 	result := make([]DocumentResponse, 0)
 
 	for _, d := range dokumenList {
+		kategori := strings.TrimSpace(d.Kategori)
+		if kategori == "" {
+			kategori = "Lainnya"
+		}
 
 		result = append(result, DocumentResponse{
 			IDDokumen:       d.IDDokumen,
 			IDUser:          d.IDUser,
 			NamaDokumen:     d.NamaDokumen,
+			Kategori:        kategori,
 			UkuranFile:      d.UkuranFile,
 			TipeFile:        d.TipeFile,
 			EncryptedFile:   d.EncryptedFile,
@@ -280,10 +290,16 @@ func UploadDocument(c *gin.Context) {
 	// Hapus file asli setelah berhasil dienkripsi
 	os.Remove(savePath)
 
+	kategori := strings.TrimSpace(c.PostForm("kategori"))
+	if kategori == "" {
+		kategori = "Lainnya"
+	}
+
 	// Simpan ke database (satu tabel dokumen)
 	dokumen := models.Dokumen{
 		IDUser:          userID,
 		NamaDokumen:     filename,
+		Kategori:        kategori,
 		UkuranFile:      file.Size,
 		TipeFile:        filepath.Ext(filename),
 		EncryptedFile:   encryptedPath,
@@ -511,15 +527,54 @@ func DownloadDocument(c *gin.Context) {
 		return
 	}
 
+	isAdmin := utils.IsAdminRole(c.GetString("role"))
+	downloadType := strings.ToLower(strings.TrimSpace(c.Query("type")))
+
+	serveEncrypted := func() {
+		if dokumen.EncryptedFile == "" {
+			c.JSON(http.StatusNotFound, gin.H{
+				"message": "File terenkripsi tidak ditemukan",
+			})
+			return
+		}
+		if _, err := os.Stat(dokumen.EncryptedFile); err != nil {
+			c.JSON(http.StatusNotFound, gin.H{
+				"message": "File terenkripsi tidak ditemukan di server",
+			})
+			return
+		}
+		c.FileAttachment(
+			dokumen.EncryptedFile,
+			filepath.Base(dokumen.EncryptedFile),
+		)
+	}
+
+	// Admin dapat mengunduh file terenkripsi (.enc) langsung tanpa dekripsi terlebih dahulu
+	if downloadType == "encrypted" {
+		if !isAdmin {
+			c.JSON(http.StatusForbidden, gin.H{
+				"message": "Hanya Administrator yang dapat mengunduh file terenkripsi",
+			})
+			return
+		}
+		serveEncrypted()
+		return
+	}
+
 	filePath := filepath.Join(
 		utils.StoragePath("uploads", "original"),
 		"decrypted_"+dokumen.NamaDokumen,
 	)
 
 	if _, err := os.Stat(filePath); err != nil {
+		// Jika belum didekripsi: Admin tetap bisa langsung mengunduh file .enc
+		if isAdmin {
+			serveEncrypted()
+			return
+		}
 
-		c.JSON(http.StatusNotFound, gin.H{
-			"message": "Silakan lakukan decrypt terlebih dahulu",
+		c.JSON(http.StatusForbidden, gin.H{
+			"message": "Dokumen belum didekripsi oleh Administrator",
 		})
 
 		return

@@ -12,8 +12,8 @@
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.7.2/css/all.min.css">
 
-    <!-- CSS (?v=3 supaya browser tidak memakai cache lama) -->
-    <link rel="stylesheet" href="/assets/css/dokumen.css?v=3">
+    <!-- CSS (?v=4 supaya browser tidak memakai cache lama) -->
+    <link rel="stylesheet" href="/assets/css/dokumen.css?v=4">
 </head>
 
 <body>
@@ -138,6 +138,22 @@
 
             <form id="uploadForm">
 
+                <div class="category-select-wrap">
+                    <label for="kategori" class="form-label">
+                        <i class="fa-solid fa-tags"></i>
+                        Kategori Dokumen
+                    </label>
+                    <select id="kategori" class="form-select" required>
+                        <option value="Surat Masuk">Surat Masuk</option>
+                        <option value="Surat Keluar">Surat Keluar</option>
+                        <option value="SK & Keputusan">SK &amp; Keputusan</option>
+                        <option value="Keuangan">Keuangan</option>
+                        <option value="Akademik / Kesiswaan">Akademik / Kesiswaan</option>
+                        <option value="Kepegawaian">Kepegawaian</option>
+                        <option value="Lainnya">Lainnya</option>
+                    </select>
+                </div>
+
                 <div class="upload-box">
                     <i class="fa-solid fa-file-arrow-up"></i>
                     <p>
@@ -157,6 +173,9 @@
 
         </div>
 
+        <!-- KATEGORI FILTER -->
+        <div id="categoryTabs" class="category-tabs"></div>
+
         <!-- SEARCH -->
         <div class="search-box">
             <i class="fa-solid fa-magnifying-glass"></i>
@@ -170,6 +189,7 @@
                     <tr>
                         <th>No</th>
                         <th>Nama Dokumen</th>
+                        <th>Kategori</th>
                         <th>Status</th>
                         <th>Upload</th>
                         <th>Aksi</th>
@@ -203,7 +223,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="/assets/js/dokumen.js?v=4"></script>
+<script src="/assets/js/dokumen.js?v=5"></script>
 
 </body>
 

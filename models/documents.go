@@ -8,6 +8,7 @@ type Dokumen struct {
 	IDDokumen       uint      `gorm:"primaryKey;column:id_dokumen" json:"id_dokumen"`
 	IDUser          uint      `gorm:"column:id_user" json:"id_user"`
 	NamaDokumen     string    `gorm:"column:nama_dokumen" json:"nama_dokumen"`
+	Kategori        string    `gorm:"column:kategori;default:'Lainnya'" json:"kategori"`
 	UkuranFile      int64     `gorm:"column:ukuran_file" json:"ukuran_file"`
 	TipeFile        string    `gorm:"column:tipe_file" json:"tipe_file"`
 	EncryptedFile   string    `gorm:"column:encrypted_file" json:"encrypted_file"`

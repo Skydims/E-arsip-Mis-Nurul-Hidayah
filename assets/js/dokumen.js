@@ -47,6 +47,18 @@ if (userMenuLink && userMenuLink.parentElement) {
 // ======================================================
 
 let documents = [];
+let selectedCategory = "Semua";
+
+const DOCUMENT_CATEGORIES = [
+  "Semua",
+  "Surat Masuk",
+  "Surat Keluar",
+  "SK & Keputusan",
+  "Keuangan",
+  "Akademik / Kesiswaan",
+  "Kepegawaian",
+  "Lainnya",
+];
 
 // ======================================================
 // HELPER
@@ -100,6 +112,12 @@ const toastText =
 
 const uploadForm =
   document.getElementById("uploadForm");
+
+const kategoriInput =
+  document.getElementById("kategori");
+
+const categoryTabs =
+  document.getElementById("categoryTabs");
 
 const fileInput =
   document.getElementById("file");
@@ -209,6 +227,7 @@ async function loadDocuments() {
         ? data
         : [];
 
+    renderCategoryTabs();
     renderDocuments();
     loadStatistic();
 
@@ -312,6 +331,58 @@ function badge(status) {
 }
 
 // ======================================================
+// KATEGORI TABS
+// ======================================================
+
+function getDocCategory(doc) {
+  const k = String(doc?.kategori || doc?.Kategori || "").trim();
+  return k || "Lainnya";
+}
+
+function renderCategoryTabs() {
+  if (!categoryTabs) return;
+
+  const counts = {};
+  documents.forEach((doc) => {
+    const cat = getDocCategory(doc);
+    counts[cat] = (counts[cat] || 0) + 1;
+  });
+
+  // Sertakan kategori tambahan jika ada data kategori di luar daftar bawaan
+  const allCats = [...DOCUMENT_CATEGORIES];
+  Object.keys(counts).forEach((cat) => {
+    if (!allCats.includes(cat)) allCats.push(cat);
+  });
+
+  categoryTabs.innerHTML = allCats
+    .map((cat) => {
+      const count = cat === "Semua" ? documents.length : (counts[cat] || 0);
+      const active = selectedCategory === cat ? "active" : "";
+      return `
+        <button
+          type="button"
+          class="category-tab ${active}"
+          data-category="${escapeHTML(cat)}"
+        >
+          <span>${escapeHTML(cat)}</span>
+          <span class="count">${count}</span>
+        </button>
+      `;
+    })
+    .join("");
+}
+
+if (categoryTabs) {
+  categoryTabs.addEventListener("click", (e) => {
+    const btn = e.target.closest(".category-tab");
+    if (!btn) return;
+    selectedCategory = btn.dataset.category || "Semua";
+    renderCategoryTabs();
+    renderDocuments();
+  });
+}
+
+// ======================================================
 // RENDER DOCUMENT
 // ======================================================
 
@@ -321,11 +392,34 @@ function renderDocuments() {
 
   table.innerHTML = "";
 
-  if (documents.length === 0) {
+  const keyword = String(search?.value || "").trim().toLowerCase();
+
+  const filteredDocs = documents.filter((doc) => {
+    const cat = getDocCategory(doc);
+    const matchesCategory =
+      selectedCategory === "Semua" || cat === selectedCategory;
+
+    const nama = String(doc.nama_dokumen || doc.NamaDokumen || "").toLowerCase();
+    const status = String(doc.status || "").toLowerCase();
+    const matchesSearch =
+      !keyword ||
+      nama.includes(keyword) ||
+      cat.toLowerCase().includes(keyword) ||
+      status.includes(keyword);
+
+    return matchesCategory && matchesSearch;
+  });
+
+  if (filteredDocs.length === 0) {
+
+    const emptyMsg =
+      documents.length === 0
+        ? "Upload dokumen pertama Anda"
+        : "Tidak ada dokumen pada kategori atau pencarian ini";
 
     table.innerHTML = `
       <tr>
-        <td colspan="5">
+        <td colspan="6">
 
           <div class="empty-data">
 
@@ -336,7 +430,7 @@ function renderDocuments() {
             </h4>
 
             <p>
-              Upload dokumen pertama Anda
+              ${emptyMsg}
             </p>
 
           </div>
@@ -348,7 +442,7 @@ function renderDocuments() {
     return;
   }
 
-  documents.forEach(
+  filteredDocs.forEach(
     (doc, index) => {
 
       // Field baru dari tabel dokumen tunggal
@@ -361,6 +455,8 @@ function renderDocuments() {
         doc.NamaDokumen ||
         "Tanpa Nama";
 
+      const kategori = getDocCategory(doc);
+
       const status =
         doc.status ||
         "terenkripsi";
@@ -369,25 +465,75 @@ function renderDocuments() {
         doc.created_at ||
         doc.CreatedAt;
 
-      // Status terenkripsi = sudah dienkripsi (selalu true setelah upload)
       const isEncrypted =
         String(status).toLowerCase() === "terenkripsi";
 
+      const isDecrypted =
+        String(status).toLowerCase() === "terdekripsi";
+
       // ==================================================
-      // DELETE HANYA ADMIN
+      // AKSI BERDASARKAN ROLE
+      // - User: tidak bisa decrypt, hanya download jika sudah terdekripsi
+      // - Admin: bisa decrypt, download file .enc langsung tanpa decrypt, & delete
       // ==================================================
 
-      let deleteButton = "";
+      let actionsHtml = "";
 
       if (isAdmin) {
+        const downloadDecryptedBtn = isDecrypted
+          ? `
+            <button
+              class="btn-action btn-download"
+              onclick="downloadFile(${id}, 'decrypted')"
+              title="Download dokumen terdekripsi"
+            >
+              <i class="fa-solid fa-download"></i>
+              Download
+            </button>
+          `
+          : "";
 
-        deleteButton = `
+        const downloadEncryptedBtn = `
+          <button
+            class="btn-action btn-download-enc"
+            onclick="downloadFile(${id}, 'encrypted')"
+            title="Download file terenkripsi (.enc) tanpa dekripsi"
+          >
+            <i class="fa-solid fa-file-shield"></i>
+            ${isDecrypted ? ".enc" : "Download .enc"}
+          </button>
+        `;
+
+        actionsHtml = `
+          <button
+            class="btn-action btn-decrypt"
+            onclick="decryptFile(${id})"
+            ${!isEncrypted ? "disabled" : ""}
+          >
+            <i class="fa-solid fa-lock-open"></i>
+            Decrypt
+          </button>
+
+          ${downloadDecryptedBtn}
+          ${downloadEncryptedBtn}
+
           <button
             class="btn-action btn-delete"
             onclick="deleteFile(${id})"
           >
             <i class="fa-solid fa-trash"></i>
             Delete
+          </button>
+        `;
+      } else {
+        actionsHtml = `
+          <button
+            class="btn-action btn-download"
+            onclick="downloadFile(${id}, 'decrypted')"
+            ${!isDecrypted ? 'disabled title="Menunggu dekripsi oleh Administrator"' : ""}
+          >
+            <i class="fa-solid fa-download"></i>
+            Download
           </button>
         `;
       }
@@ -418,6 +564,15 @@ function renderDocuments() {
 
           <td>
 
+            <span class="badge-category">
+              <i class="fa-solid fa-tag"></i>
+              ${escapeHTML(kategori)}
+            </span>
+
+          </td>
+
+          <td>
+
             ${badge(status)}
 
           </td>
@@ -432,28 +587,7 @@ function renderDocuments() {
 
             <div class="action-group">
 
-              <button
-                class="btn-action btn-decrypt"
-                onclick="decryptFile(${id})"
-                ${
-                  !isEncrypted
-                    ? "disabled"
-                    : ""
-                }
-              >
-                <i class="fa-solid fa-lock-open"></i>
-                Decrypt
-              </button>
-
-              <button
-                class="btn-action btn-download"
-                onclick="downloadFile(${id})"
-              >
-                <i class="fa-solid fa-download"></i>
-                Download
-              </button>
-
-              ${deleteButton}
+              ${actionsHtml}
 
             </div>
 
@@ -498,6 +632,11 @@ if (uploadForm) {
       formData.append(
         "file",
         file
+      );
+
+      formData.append(
+        "kategori",
+        kategoriInput?.value || "Lainnya"
       );
 
       const btn =
@@ -594,6 +733,14 @@ if (uploadForm) {
 
 async function decryptFile(id) {
 
+  if (!isAdmin) {
+    showToast(
+      "Hanya Administrator yang dapat mendekripsi dokumen",
+      "error"
+    );
+    return;
+  }
+
   if (
     !confirm(
       "Decrypt dokumen ini?"
@@ -653,14 +800,16 @@ async function decryptFile(id) {
 // DOWNLOAD
 // ======================================================
 
-async function downloadFile(id) {
+async function downloadFile(id, type = "") {
 
   try {
+    const query = type === "encrypted" ? "?type=encrypted" : "";
 
     const response =
       await fetch(
         "/api/documents/download/" +
-          id,
+          id +
+          query,
         {
           headers: {
             Authorization:
@@ -693,6 +842,13 @@ async function downloadFile(id) {
       return;
     }
 
+    let filename = "";
+    const disposition = response.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
+    if (match && match[1]) {
+      filename = decodeURIComponent(match[1]);
+    }
+
     const blob =
       await response.blob();
 
@@ -708,8 +864,7 @@ async function downloadFile(id) {
 
     a.href = url;
 
-    a.download =
-      "";
+    a.download = filename || "";
 
     document.body.appendChild(
       a
@@ -818,33 +973,9 @@ async function deleteFile(id) {
 if (search) {
 
   search.addEventListener(
-    "keyup",
+    "input",
     function () {
-
-      const keyword =
-        this.value
-          .toLowerCase();
-
-      const rows =
-        table.querySelectorAll(
-          "tr"
-        );
-
-      rows.forEach(
-        (row) => {
-
-          const text =
-            row.innerText
-              .toLowerCase();
-
-          row.style.display =
-            text.includes(
-              keyword
-            )
-              ? ""
-              : "none";
-        }
-      );
+      renderDocuments();
     }
   );
 }
